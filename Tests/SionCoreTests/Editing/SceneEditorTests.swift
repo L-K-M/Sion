@@ -151,15 +151,17 @@ final class SceneEditorTests: XCTestCase {
       document: SionDocument(scene: SionScene(elements: [shape]))
     )
 
-    try editor.perform(SceneTransaction(
-      name: "A",
-      command: .translate(elementIDs: [shapeID], by: SionVector(dx: 100, dy: 0))
-    ))
-    try editor.perform(SceneTransaction(
-      name: "B",
-      command: .translate(elementIDs: [shapeID], by: SionVector(dx: 0, dy: 100))
-    ))
-    XCTAssertEqual(editor.undo(), "B")           // redo stack: [B]
+    try editor.perform(
+      SceneTransaction(
+        name: "A",
+        command: .translate(elementIDs: [shapeID], by: SionVector(dx: 100, dy: 0))
+      ))
+    try editor.perform(
+      SceneTransaction(
+        name: "B",
+        command: .translate(elementIDs: [shapeID], by: SionVector(dx: 0, dy: 100))
+      ))
+    XCTAssertEqual(editor.undo(), "B")  // redo stack: [B]
     XCTAssertTrue(editor.canRedo)
 
     // New branch: drag by (10, 10), then undo mid-drag.
@@ -167,14 +169,15 @@ final class SceneEditorTests: XCTestCase {
     try editor.updateGesture(
       with: .translate(elementIDs: [shapeID], by: SionVector(dx: 10, dy: 10))
     )
-    XCTAssertEqual(editor.undo(), "Move")         // document back to post-A
+    XCTAssertEqual(editor.undo(), "Move")  // document back to post-A
 
-    XCTAssertEqual(editor.redo(), "Move")         // drag redone: origin (110, 10)
+    XCTAssertEqual(editor.redo(), "Move")  // drag redone: origin (110, 10)
     let afterDrag = editor.document.scene.element(withID: shapeID)?.geometry.frame
     XCTAssertEqual(afterDrag?.origin, SionPoint(x: 110, y: 10))
 
     // The stale B entry must not replay on top of the drag.
-    XCTAssertNil(editor.redo(),
+    XCTAssertNil(
+      editor.redo(),
       "Redo entry B predates the drag branch and must have been dropped")
     XCTAssertEqual(
       editor.document.scene.element(withID: shapeID)?.geometry.frame, afterDrag

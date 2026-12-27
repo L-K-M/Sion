@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-27
+
 - Floating palettes can share a panel as tabs, dock below one another, snap
   to screen edges and each other, collapse with a double-click on the title
   bar, and keep their arrangement across launches. Library and History start

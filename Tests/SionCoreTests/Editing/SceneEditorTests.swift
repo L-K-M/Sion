@@ -320,13 +320,15 @@ final class SceneEditorTests: XCTestCase {
   func testResizingMovesOnlyTheBezierControlAtTheMovingMagnet() throws {
     let shape = SceneElement.shape(frame: SionRect(x: 0, y: 0, width: 100, height: 80))
     var line = SceneElement.connector(
-      source: .element(shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
+      source: .element(
+        shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
       target: .free(SionPoint(x: 300, y: 40)),
       routingStyle: .bezier
     )
     var content = try XCTUnwrap(line.content.connector)
     let targetControl = SionPoint(x: 250, y: 40)
-    content.manualRoute = .bezier(sourceControl: SionPoint(x: 150, y: 40), targetControl: targetControl)
+    content.manualRoute = .bezier(
+      sourceControl: SionPoint(x: 150, y: 40), targetControl: targetControl)
     line.content = .connector(content)
     var scene = SionScene(elements: [shape, line])
 
@@ -351,7 +353,8 @@ final class SceneEditorTests: XCTestCase {
   func testResizeUsesDistinctOffsetsForBothEndsOfAManualLoop() throws {
     let shape = SceneElement.shape(frame: SionRect(x: 0, y: 0, width: 100, height: 80))
     var line = SceneElement.connector(
-      source: .element(shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
+      source: .element(
+        shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
       target: .element(shape.id, attachment: .magnet("west"), fallbackPoint: SionPoint(x: 0, y: 40))
     )
     var content = try XCTUnwrap(line.content.connector)

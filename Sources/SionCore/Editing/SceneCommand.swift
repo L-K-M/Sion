@@ -290,7 +290,9 @@ extension SceneCommand {
       }
     }
 
-    adjustAttachedConnectors(to: translatedIDs, excluding: translatedIDs, in: &scene) { _ in offset }
+    adjustAttachedConnectors(to: translatedIDs, excluding: translatedIDs, in: &scene) { _ in
+      offset
+    }
 
     let movesObstacle =
       offset != .zero
@@ -640,7 +642,8 @@ extension SceneCommand {
       return sourceOffset == .zero ? route : translated(route, by: sourceOffset)
     }
 
-    let sharedOffset = (sourceOffset + targetOffset) * ConnectorEditingDefaults.singleEndpointControlMovement
+    let sharedOffset =
+      (sourceOffset + targetOffset) * ConnectorEditingDefaults.singleEndpointControlMovement
     switch route {
     case .orthogonal(var waypoints):
       if waypoints.count == 1, sourceOffset != .zero, targetOffset != .zero {

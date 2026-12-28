@@ -320,7 +320,7 @@ final class SionArchiveTests: XCTestCase {
   func testSVGTilesImagesAndHandlesExtremeShapeValues() throws {
     let fixture = try makeFixture()
     let tiledImage = SceneElement(
-      geometry: ElementGeometry(frame: SionRect(x: 10, y: 20, width: 100, height: 80)),
+      geometry: ElementGeometry(frame: SionRect(x: 10.25, y: -20.5, width: 100, height: 80)),
       magnetConfiguration: .preset(.eight),
       style: .imageDefault,
       content: .image(
@@ -349,6 +349,7 @@ final class SionArchiveTests: XCTestCase {
       assets: [fixture.asset.id: fixture.asset]
     )
 
+    XCTAssertTrue(svg.contains("patternTransform=\"translate(10.25 -20.5)\""))
     XCTAssertTrue(svg.contains("<pattern id=\"image-pattern-"))
     XCTAssertTrue(svg.contains("patternUnits=\"userSpaceOnUse\" width=\"1\" height=\"1\""))
     XCTAssertTrue(svg.contains("fill=\"url(#image-pattern-"))

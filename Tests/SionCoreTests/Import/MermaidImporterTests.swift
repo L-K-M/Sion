@@ -304,6 +304,32 @@ final class MermaidImporterTests: XCTestCase {
     }
   }
 
+  func testReimportsMermaidCircleHexagonAndCylinder() throws {
+    let source = """
+      flowchart LR
+        A((Circle)) --> B{{Hexagon}}
+        B --> C[(Cylinder)]
+      """
+    let nodes = MermaidImporter.elements(from: source, centeredAt: .zero)
+    let exported = MermaidExporter.export(document: SionDocument(scene: SionScene(elements: nodes)))
+    for elements in [nodes, MermaidImporter.elements(from: exported.source, centeredAt: .zero)] {
+      let shapes = elements.compactMap { element -> ShapeContent? in
+        guard case .shape(let shape) = element.content else { return nil }
+        return shape
+      }
+      XCTAssertEqual(shapes.map(\.kind), [.ellipse, .hexagon, .cylinder])
+      XCTAssertEqual(shapes.map { $0.label?.string }, ["Circle", "Hexagon", "Cylinder"])
+      XCTAssertEqual(elements.compactMap(\.content.connector).count, 2)
+    }
+  }
+
+  func testRejectsMalformedCompoundDelimiters() {
+    for node in ["A((Circle)", "B{{Hexagon}", "C[(Cylinder]", "C[(Cylinder)] extra"] {
+      XCTAssertTrue(
+        MermaidImporter.elements(from: "flowchart LR\n\(node)", centeredAt: .zero).isEmpty)
+    }
+  }
+
   func testRejectsUnsupportedNodeDecorations() {
     for decoration in UnsupportedNodeDecoration.allCases {
       let source = "flowchart LR\n  \(decoration.rawValue)"
@@ -425,9 +451,7 @@ private enum UnsupportedImportedArrow: String, CaseIterable {
 private enum UnsupportedNodeDecoration: String, CaseIterable {
   case stadium = "A([Stadium])"
   case subroutine = "A[[Subroutine]]"
-  case cylinder = "A[(Cylinder)]"
-  case circle = "A((Circle))"
-  case hexagon = "A{{Hexagon}}"
+  case doubleCircle = "A(((Double Circle)))"
   case parallelogram = "A[/Parallelogram/]"
   case reversedParallelogram = "A[\\Reversed\\]"
   case trapezoid = "A[/Trapezoid\\]"

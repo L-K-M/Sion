@@ -323,21 +323,15 @@ public enum MermaidImporter {
     guard !UnsupportedNodeDecoration.hasPrefix(in: decoration) else {
       return nil
     }
-    guard let delimiters = delimiters(for: decoration.first) else {
+    guard let delimiters = delimiters(for: decoration),
+      decoration.hasSuffix(delimiters.close),
+      decoration.count >= delimiters.open.count + delimiters.close.count
+    else {
       return nil
     }
 
-    guard let closingIndex = decoration.lastIndex(of: delimiters.close) else {
-      return nil
-    }
-    let trailing = decoration[decoration.index(after: closingIndex)...]
-      .trimmingCharacters(in: .whitespaces)
-    guard trailing.isEmpty else {
-      return nil
-    }
-
-    let labelStart = decoration.index(after: decoration.startIndex)
-    let label = cleanLabel(String(decoration[labelStart..<closingIndex]))
+    let text = decoration.dropFirst(delimiters.open.count).dropLast(delimiters.close.count)
+    let label = cleanLabel(String(text))
     return Node(
       identifier: identifier,
       label: label.isEmpty ? identifier : label,
@@ -346,15 +340,19 @@ public enum MermaidImporter {
   }
 
   private static func delimiters(
-    for first: Character?
-  ) -> (close: Character, kind: ShapeKind)? {
-    switch first {
+    for decoration: String
+  ) -> (open: String, close: String, kind: ShapeKind)? {
+    // Match the compound forms from MermaidExporter before their single-character prefixes.
+    if decoration.hasPrefix("[(") { return ("[(", ")]", .cylinder) }
+    if decoration.hasPrefix("((") { return ("((", "))", .ellipse) }
+    if decoration.hasPrefix("{{") { return ("{{", "}}", .hexagon) }
+    switch decoration.first {
     case "[":
-      return ("]", .rectangle)
+      return ("[", "]", .rectangle)
     case "(":
-      return (")", .roundedRectangle(radius: MermaidLayout.pillRadius))
+      return ("(", ")", .roundedRectangle(radius: MermaidLayout.pillRadius))
     case "{":
-      return ("}", .diamond)
+      return ("{", "}", .diamond)
     default:
       return nil
     }
@@ -513,9 +511,7 @@ private enum MermaidArrow: String, CaseIterable {
 private enum UnsupportedNodeDecoration: String, CaseIterable {
   case stadium = "(["
   case subroutine = "[["
-  case cylinder = "[("
-  case circle = "(("
-  case hexagon = "{{"
+  case doubleCircle = "((("
   case parallelogramOrTrapezoid = "[/"
   case reversedParallelogramOrTrapezoid = "[\\"
 

@@ -493,51 +493,50 @@ extension SceneCommand {
       return content
     }
 
-    connector.source = translated(
-      connector.source,
-      by: offset,
-      movedElementIDs: movedElementIDs
-    )
-    connector.target = translated(
-      connector.target,
-      by: offset,
-      movedElementIDs: movedElementIDs
-    )
-
-    switch connector.manualRoute {
-    case .orthogonal(let waypoints):
-      connector.manualRoute = .orthogonal(
-        waypoints: waypoints.map { translated($0, by: offset) }
-      )
-    case .curved(let controlPoint):
-      connector.manualRoute = .curved(
-        controlPoint: translated(controlPoint, by: offset)
-      )
-    case .bezier(let sourceControl, let targetControl):
-      connector.manualRoute = .bezier(
-        sourceControl: translated(sourceControl, by: offset),
-        targetControl: translated(targetControl, by: offset)
-      )
-    case nil:
-      break
+    // Free ends travel with a selected line. A snapped end travels only
+    // with its shape, even when the line itself is part of a moved group.
+    func movement(_ endpoint: ConnectionEndpoint) -> SionVector {
+      if let id = endpoint.elementID, !movedElementIDs.contains(id) {
+        return .zero
+      }
+      return offset
     }
 
-    connector.resolvedRoute = nil
-
+    let sourceOffset = movement(connector.source)
+    let targetOffset = movement(connector.target)
+    if sourceOffset == .zero && targetOffset == .zero {
+      // Dragging a manual line between two fixed shapes moves the route itself.
+      connector.manualRoute = connector.manualRoute.map { translated($0, by: offset) }
+      connector.resolvedRoute = nil
+    } else {
+      translateConnector(&connector, sourceOffset: sourceOffset, targetOffset: targetOffset)
+    }
     return .connector(connector)
+  }
+
+  private func translateConnector(
+    _ connector: inout ConnectorContent,
+    sourceOffset: SionVector,
+    targetOffset: SionVector
+  ) {
+    connector.source = translated(connector.source, by: sourceOffset)
+    connector.target = translated(connector.target, by: targetOffset)
+    connector.manualRoute = adjustedManualRoute(
+      connector.manualRoute,
+      sourceOffset: sourceOffset,
+      targetOffset: targetOffset
+    )
+    connector.resolvedRoute = nil
   }
 
   private func translated(
     _ endpoint: ConnectionEndpoint,
-    by offset: SionVector,
-    movedElementIDs: Set<ElementID>
+    by offset: SionVector
   ) -> ConnectionEndpoint {
+    guard offset != .zero else { return endpoint }
+
     switch endpoint {
     case .element(let elementID, let attachment, let fallbackPoint):
-      guard movedElementIDs.contains(elementID) else {
-        return endpoint
-      }
-
       return .element(
         elementID,
         attachment: attachment,
@@ -569,14 +568,7 @@ extension SceneCommand {
 
       let sourceOffset = sourceMoved ? movement(connector.source) : SionVector.zero
       let targetOffset = targetMoved ? movement(connector.target) : SionVector.zero
-      connector.source = translatedAttachedEndpoint(connector.source, by: sourceOffset)
-      connector.target = translatedAttachedEndpoint(connector.target, by: targetOffset)
-      connector.manualRoute = adjustedManualRoute(
-        connector.manualRoute,
-        sourceOffset: sourceOffset,
-        targetOffset: targetOffset
-      )
-      connector.resolvedRoute = nil
+      translateConnector(&connector, sourceOffset: sourceOffset, targetOffset: targetOffset)
       scene.elements[index].content = .connector(connector)
     }
   }
@@ -609,26 +601,6 @@ extension SceneCommand {
 
       connector.resolvedRoute = nil
       scene.elements[index].content = .connector(connector)
-    }
-  }
-
-  private func translatedAttachedEndpoint(
-    _ endpoint: ConnectionEndpoint,
-    by offset: SionVector
-  ) -> ConnectionEndpoint {
-    guard offset != .zero else {
-      return endpoint
-    }
-
-    switch endpoint {
-    case .element(let elementID, let attachment, let fallbackPoint):
-      return .element(
-        elementID,
-        attachment: attachment,
-        fallbackPoint: translated(fallbackPoint, by: offset)
-      )
-    case .free:
-      return endpoint
     }
   }
 

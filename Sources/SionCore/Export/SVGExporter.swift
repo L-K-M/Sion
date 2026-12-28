@@ -219,8 +219,10 @@ public enum SVGExporter {
     case .tile:
       let patternID = "image-pattern-\(element.id)"
       let tileSize = validTileSize(asset.pixelSize) ?? frame.size
+      // Match the canvas pattern phase so moving the frame moves its tiles too.
+      let phase = "translate(\(number(frame.minX)) \(number(frame.minY)))"
       definitions.append(
-        "<pattern id=\"\(patternID)\" patternUnits=\"userSpaceOnUse\" width=\"\(number(tileSize.width))\" height=\"\(number(tileSize.height))\"><svg width=\"\(number(tileSize.width))\" height=\"\(number(tileSize.height))\" viewBox=\"0 0 \(number(sourceSize.width)) \(number(sourceSize.height))\" preserveAspectRatio=\"none\"><use href=\"#\(definitionID)\"/></svg></pattern>"
+        "<pattern id=\"\(patternID)\" patternUnits=\"userSpaceOnUse\" width=\"\(number(tileSize.width))\" height=\"\(number(tileSize.height))\" patternTransform=\"\(phase)\"><svg width=\"\(number(tileSize.width))\" height=\"\(number(tileSize.height))\" viewBox=\"0 0 \(number(sourceSize.width)) \(number(sourceSize.height))\" preserveAspectRatio=\"none\"><use href=\"#\(definitionID)\"/></svg></pattern>"
       )
       let tiled =
         "<rect x=\"\(number(frame.minX))\" y=\"\(number(frame.minY))\" width=\"\(number(frame.width))\" height=\"\(number(frame.height))\" fill=\"url(#\(patternID))\" aria-label=\"\(description)\"/>"

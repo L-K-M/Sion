@@ -152,7 +152,8 @@ public struct SceneEditor: Sendable {
         documentAfter: document
       )
       document = pendingGesture.documentBefore
-      redoHistory.insert(entry, at: 0)
+      // The modified gesture created a branch. Earlier redo entries belong to the old one.
+      redoHistory = [entry]
       return entry.name
     }
 

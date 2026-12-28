@@ -142,6 +142,48 @@ final class SceneEditorTests: XCTestCase {
     XCTAssertFalse(editor.canUndo)
   }
 
+  func testUndoDuringModifiedGestureDropsStaleRedoEntries() throws {
+    let shapeID = elementID("20000000-0000-0000-0000-000000000040")
+    let shape = SceneElement.shape(
+      id: shapeID, frame: SionRect(x: 0, y: 0, width: 100, height: 80)
+    )
+    var editor = try SceneEditor(
+      document: SionDocument(scene: SionScene(elements: [shape]))
+    )
+
+    try editor.perform(
+      SceneTransaction(
+        name: "A",
+        command: .translate(elementIDs: [shapeID], by: SionVector(dx: 100, dy: 0))
+      ))
+    try editor.perform(
+      SceneTransaction(
+        name: "B",
+        command: .translate(elementIDs: [shapeID], by: SionVector(dx: 0, dy: 100))
+      ))
+    XCTAssertEqual(editor.undo(), "B")  // redo stack: [B]
+    XCTAssertTrue(editor.canRedo)
+
+    // New branch: drag by (10, 10), then undo mid-drag.
+    try editor.beginGesture(named: "Move")
+    try editor.updateGesture(
+      with: .translate(elementIDs: [shapeID], by: SionVector(dx: 10, dy: 10))
+    )
+    XCTAssertEqual(editor.undo(), "Move")  // document back to post-A
+
+    XCTAssertEqual(editor.redo(), "Move")  // drag redone: origin (110, 10)
+    let afterDrag = editor.document.scene.element(withID: shapeID)?.geometry.frame
+    XCTAssertEqual(afterDrag?.origin, SionPoint(x: 110, y: 10))
+
+    // The stale B entry must not replay on top of the drag.
+    XCTAssertNil(
+      editor.redo(),
+      "Redo entry B predates the drag branch and must have been dropped")
+    XCTAssertEqual(
+      editor.document.scene.element(withID: shapeID)?.geometry.frame, afterDrag
+    )
+  }
+
   func testGestureCoalescesRepeatedFramesIntoOneHistoryEntry() throws {
     let shapeID = elementID("20000000-0000-0000-0000-000000000009")
     let initialFrame = SionRect(x: 0, y: 0, width: 160, height: 96)

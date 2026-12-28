@@ -317,6 +317,62 @@ final class SceneEditorTests: XCTestCase {
     XCTAssertNil(edited.resolvedRoute)
   }
 
+  func testResizingMovesOnlyTheBezierControlAtTheMovingMagnet() throws {
+    let shape = SceneElement.shape(frame: SionRect(x: 0, y: 0, width: 100, height: 80))
+    var line = SceneElement.connector(
+      source: .element(shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
+      target: .free(SionPoint(x: 300, y: 40)),
+      routingStyle: .bezier
+    )
+    var content = try XCTUnwrap(line.content.connector)
+    let targetControl = SionPoint(x: 250, y: 40)
+    content.manualRoute = .bezier(sourceControl: SionPoint(x: 150, y: 40), targetControl: targetControl)
+    line.content = .connector(content)
+    var scene = SionScene(elements: [shape, line])
+
+    // Drag the right edge alone, then the left edge alone.
+    for frame in [
+      SionRect(x: 0, y: 0, width: 180, height: 80),
+      SionRect(x: 30, y: 0, width: 150, height: 80),
+    ] {
+      try SceneCommand.setFrame(elementID: shape.id, frame: frame).apply(to: &scene)
+      let result = try XCTUnwrap(scene.element(withID: line.id)?.content.connector)
+      XCTAssertEqual(
+        result.source,
+        .element(shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 180, y: 40))
+      )
+      XCTAssertEqual(
+        result.manualRoute,
+        .bezier(sourceControl: SionPoint(x: 230, y: 40), targetControl: targetControl)
+      )
+    }
+  }
+
+  func testResizeUsesDistinctOffsetsForBothEndsOfAManualLoop() throws {
+    let shape = SceneElement.shape(frame: SionRect(x: 0, y: 0, width: 100, height: 80))
+    var line = SceneElement.connector(
+      source: .element(shape.id, attachment: .magnet("east"), fallbackPoint: SionPoint(x: 100, y: 40)),
+      target: .element(shape.id, attachment: .magnet("west"), fallbackPoint: SionPoint(x: 0, y: 40))
+    )
+    var content = try XCTUnwrap(line.content.connector)
+    let middle = SionPoint(x: 50, y: -30)
+    content.manualRoute = .orthogonal(waypoints: [
+      SionPoint(x: 120, y: 40), middle, SionPoint(x: -20, y: 40),
+    ])
+    line.content = .connector(content)
+    var scene = SionScene(elements: [shape, line])
+
+    try SceneCommand.setFrame(
+      elementID: shape.id, frame: SionRect(x: -10, y: 0, width: 140, height: 100)
+    ).apply(to: &scene)
+
+    let result = try XCTUnwrap(scene.element(withID: line.id)?.content.connector)
+    XCTAssertEqual(
+      result.manualRoute,
+      .orthogonal(waypoints: [SionPoint(x: 150, y: 50), middle, SionPoint(x: -30, y: 50)])
+    )
+  }
+
   func testObstacleChangesInvalidateResolvedAutomaticRoutes() throws {
     let obstacleID = elementID("20000000-0000-0000-0000-000000000017")
     let insertedID = elementID("20000000-0000-0000-0000-000000000018")

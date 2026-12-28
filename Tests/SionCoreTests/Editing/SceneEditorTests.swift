@@ -315,6 +315,40 @@ final class SceneEditorTests: XCTestCase {
     XCTAssertEqual(sourceControl, SionPoint(x: 170, y: 50))
     XCTAssertEqual(targetControl, SionPoint(x: 250, y: 40))
     XCTAssertNil(edited.resolvedRoute)
+
+    // Selecting the line with its source must leave the far handle in place.
+    var together = try SceneEditor(
+      document: SionDocument(scene: SionScene(elements: [source, target, connector]))
+    )
+    try together.perform(
+      SceneTransaction(
+        name: "Move source and connector",
+        command: .translate(elementIDs: [sourceID, connectorID], by: SionVector(dx: 20, dy: 10))
+      )
+    )
+    XCTAssertEqual(
+      together.document.scene.element(withID: connectorID)?.content.connector, edited
+    )
+
+    // A deliberate drag of the manual line alone still moves its handles.
+    var lineOnly = try SceneEditor(
+      document: SionDocument(scene: SionScene(elements: [source, target, connector]))
+    )
+    try lineOnly.perform(
+      SceneTransaction(
+        name: "Move manual route",
+        command: .translate(elementIDs: [connectorID], by: SionVector(dx: 20, dy: 10))
+      )
+    )
+    let moved = try XCTUnwrap(
+      lineOnly.document.scene.element(withID: connectorID)?.content.connector
+    )
+    XCTAssertEqual(moved.source, connectorContent.source)
+    XCTAssertEqual(moved.target, connectorContent.target)
+    XCTAssertEqual(
+      moved.manualRoute,
+      .bezier(sourceControl: SionPoint(x: 170, y: 50), targetControl: SionPoint(x: 270, y: 50))
+    )
   }
 
   func testResizingMovesOnlyTheBezierControlAtTheMovingMagnet() throws {

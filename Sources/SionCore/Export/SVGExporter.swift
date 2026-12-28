@@ -11,7 +11,10 @@ public enum SVGExporter {
     document: SionDocument,
     assets: [AssetID: SionAsset]
   ) throws -> String {
-    let bounds = SceneRenderGeometry.contentBounds(of: document.scene)
+    let bounds = SceneRenderGeometry.contentBounds(
+      of: document.scene,
+      additionalArtwork: svgTextBounds
+    )
     var definitions = [markerDefinitions]
     var definitionByteCount = markerDefinitions.utf8.count
     try appendImageDefinitions(
@@ -385,10 +388,11 @@ public enum SVGExporter {
     var filter = ""
     if let shadow = style.shadows.first {
       let filterID = "shadow-\(element.id)"
-      let filterBounds = svgFilterBounds(
+      let filterBounds = SceneRenderGeometry.paintedBounds(
         of: element,
         route: route,
-        shadow: shadow
+        additionalArtwork: svgTextBounds(of: element, route: route),
+        shadows: [shadow]
       )
       definitions.append(
         "<filter id=\"\(filterID)\" filterUnits=\"\(SVGDefaults.userSpaceUnits)\" primitiveUnits=\"\(SVGDefaults.userSpaceUnits)\" x=\"\(number(filterBounds.minX))\" y=\"\(number(filterBounds.minY))\" width=\"\(number(filterBounds.width))\" height=\"\(number(filterBounds.height))\"><feDropShadow dx=\"\(number(shadow.offset.dx))\" dy=\"\(number(shadow.offset.dy))\" stdDeviation=\"\(number(shadow.blurRadius / 2))\" flood-color=\"\(shadow.color.hex)\"/></filter>"
@@ -398,34 +402,6 @@ public enum SVGExporter {
 
     return
       "opacity=\"\(number(style.opacity))\" style=\"mix-blend-mode:\(style.blendMode.rawValue)\"\(filter)"
-  }
-
-  private static func svgFilterBounds(
-    of element: SceneElement,
-    route: ConnectorRoute?,
-    shadow: ShadowStyle
-  ) -> SionRect {
-    var artworkBounds = SceneRenderGeometry.unrotatedArtworkBounds(
-      of: element,
-      route: route
-    )
-
-    if let textBounds = svgTextBounds(of: element, route: route) {
-      artworkBounds = artworkBounds.union(textBounds)
-    }
-
-    guard element.content.connector == nil else {
-      return SceneRenderGeometry.boundsIncludingShadows(
-        [shadow],
-        around: artworkBounds
-      )
-    }
-
-    return SceneRenderGeometry.boundsIncludingCanvasSpaceShadows(
-      [shadow],
-      around: artworkBounds,
-      geometry: element.geometry
-    )
   }
 
   private static func svgTextBounds(

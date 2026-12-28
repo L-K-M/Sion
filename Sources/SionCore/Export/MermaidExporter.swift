@@ -159,6 +159,8 @@ public enum MermaidExporter {
       safe
       .replacingOccurrences(of: "#", with: "#35;")
       .replacingOccurrences(of: "&", with: "#38;")
+      .replacingOccurrences(of: "<", with: "#60;")
+      .replacingOccurrences(of: "|", with: "#124;")
       .replacingOccurrences(of: "\"", with: "#quot;")
       .replacingOccurrences(of: "\n", with: "<br>")
 

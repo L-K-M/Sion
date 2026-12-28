@@ -337,6 +337,41 @@ final class MermaidImporterTests: XCTestCase {
     )
   }
 
+  func testGeneratedMermaidPreservesLiteralLabelText() throws {
+    let label = "'R&D #1 \"done\"\n<br> #quot; #38; #35; <br/> |'"
+    let node = SceneElement.shape(frame: SionRect(x: 0, y: 0, width: 160, height: 80), text: label)
+    let exported = MermaidExporter.export(
+      document: SionDocument(scene: SionScene(elements: [node])))
+    let imported = MermaidImporter.elements(from: exported.source, centeredAt: .zero)
+    guard case .shape(let shape) = try XCTUnwrap(imported.first).content else {
+      return XCTFail("Expected a shape")
+    }
+    XCTAssertEqual(shape.label?.string, label)
+  }
+
+  func testGeneratedMermaidPreservesConnectorLabelWithPipe() throws {
+    let label = "left | right & #124; \"yes\""
+    var elements = MermaidImporter.elements(from: "flowchart LR\nA --> B", centeredAt: .zero)
+    let index = try XCTUnwrap(elements.firstIndex { $0.content.connector != nil })
+    var connector = try XCTUnwrap(elements[index].content.connector)
+    connector.label = TextContent(string: label, style: .shapeLabelDefault)
+    elements[index].content = .connector(connector)
+    let document = SionDocument(scene: SionScene(elements: elements))
+    let source = MermaidExporter.export(document: document).source
+    let imported = MermaidImporter.elements(from: source, centeredAt: .zero)
+    XCTAssertEqual(imported.compactMap(\.content.connector).first?.label?.string, label)
+  }
+
+  func testImportsQuotedConnectorLabelsFromEarlierExports() {
+    let source = """
+      flowchart LR
+        A -->|"| one | two #38; three"| B
+      """
+    let elements = MermaidImporter.elements(from: source, centeredAt: .zero)
+    XCTAssertEqual(
+      elements.compactMap(\.content.connector).first?.label?.string, "| one | two & three")
+  }
+
   func testGeneratedMermaidCanBeImportedAgain() throws {
     let first = SceneElement.shape(
       frame: SionRect(x: 0, y: 0, width: 160, height: 80),

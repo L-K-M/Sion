@@ -275,13 +275,17 @@ public enum MermaidImporter {
 
   private static func targetAndLabel(from fragment: String) -> (target: String, label: String?) {
     let value = fragment.trimmingCharacters(in: .whitespaces)
-    guard value.hasPrefix("|"),
-      let closing = value.dropFirst().firstIndex(of: "|")
-    else {
+    guard value.hasPrefix("|") else {
       return (value, nil)
     }
 
     let labelStart = value.index(after: value.startIndex)
+    let body = value[labelStart...]
+    // Earlier exports put literal pipes inside quoted edge labels.
+    let end = body.hasPrefix("\"") ? body.dropFirst().range(of: "\"|")?.lowerBound : nil
+    guard let closing = end.map({ value.index(after: $0) }) ?? body.firstIndex(of: "|") else {
+      return (value, nil)
+    }
     let label = cleanLabel(String(value[labelStart..<closing]))
     let target = String(value[value.index(after: closing)...])
       .trimmingCharacters(in: .whitespaces)
@@ -357,11 +361,23 @@ public enum MermaidImporter {
   }
 
   private static func cleanLabel(_ value: String) -> String {
-    value
-      .trimmingCharacters(in: .whitespaces)
-      .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+    var label = value.trimmingCharacters(in: .whitespaces)
+    if label.count >= 2, let quote = label.first, quote == "\"" || quote == "'", label.last == quote
+    {
+      label = String(label.dropFirst().dropLast())
+    }
+
+    // Decode the exporter's escapes once. Restore literal hashes last so
+    // text such as #35;quot; stays #quot; instead of becoming a quote.
+    return
+      label
       .replacingOccurrences(of: "<br>", with: "\n")
       .replacingOccurrences(of: "<br/>", with: "\n")
+      .replacingOccurrences(of: "#quot;", with: "\"")
+      .replacingOccurrences(of: "#124;", with: "|")
+      .replacingOccurrences(of: "#60;", with: "<")
+      .replacingOccurrences(of: "#38;", with: "&")
+      .replacingOccurrences(of: "#35;", with: "#")
   }
 
   private static func merge(

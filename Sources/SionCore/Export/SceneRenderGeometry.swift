@@ -67,12 +67,25 @@ public enum SceneRenderGeometry {
     of scene: SionScene,
     connectorRoutes: ConnectorRouteProvider? = nil
   ) -> SionRect {
+    contentBounds(of: scene, connectorRoutes: connectorRoutes, additionalArtwork: nil)
+  }
+
+  /// Some output formats paint outside the editor's frames, e.g. unwrapped SVG labels.
+  static func contentBounds(
+    of scene: SionScene,
+    connectorRoutes: ConnectorRouteProvider? = nil,
+    additionalArtwork: ((SceneElement, ConnectorRoute?) -> SionRect?)?
+  ) -> SionRect {
     if case .fixed(let size) = scene.canvas.extent {
       return SionRect(origin: .zero, size: size)
     }
 
     let content =
-      visibleElementBounds(of: scene, connectorRoutes: connectorRoutes)
+      visibleElementBounds(
+        of: scene,
+        connectorRoutes: connectorRoutes,
+        additionalArtwork: additionalArtwork
+      )
       ?? SionRect(
         x: 0,
         y: 0,
@@ -106,7 +119,8 @@ public enum SceneRenderGeometry {
 
   private static func visibleElementBounds(
     of scene: SionScene,
-    connectorRoutes: ConnectorRouteProvider? = nil
+    connectorRoutes: ConnectorRouteProvider? = nil,
+    additionalArtwork: ((SceneElement, ConnectorRoute?) -> SionRect?)? = nil
   ) -> SionRect? {
     var bounds: SionRect?
 
@@ -118,7 +132,11 @@ public enum SceneRenderGeometry {
       )
       guard element.content.connector == nil || route != nil else { continue }
 
-      let elementBounds = paintedBounds(of: element, route: route)
+      let elementBounds = paintedBounds(
+        of: element,
+        route: route,
+        additionalArtwork: additionalArtwork?(element, route)
+      )
       bounds = bounds.map { $0.union(elementBounds) } ?? elementBounds
     }
 
@@ -128,18 +146,22 @@ public enum SceneRenderGeometry {
   /// Axis-aligned bounds of every visible style effect on one element.
   package static func paintedBounds(
     of element: SceneElement,
-    route: ConnectorRoute? = nil
+    route: ConnectorRoute? = nil,
+    additionalArtwork: SionRect? = nil,
+    shadows: [ShadowStyle]? = nil
   ) -> SionRect {
-    let artworkBounds = unrotatedArtworkBounds(of: element, route: route)
+    var artworkBounds = unrotatedArtworkBounds(of: element, route: route)
+    if let additionalArtwork {
+      artworkBounds = artworkBounds.union(additionalArtwork)
+    }
+
+    let effects = shadows ?? element.style.shadows
     guard element.content.connector == nil else {
-      return boundsIncludingShadows(
-        element.style.shadows,
-        around: artworkBounds
-      )
+      return boundsIncludingShadows(effects, around: artworkBounds)
     }
 
     return boundsIncludingCanvasSpaceShadows(
-      element.style.shadows,
+      effects,
       around: artworkBounds,
       geometry: element.geometry
     )

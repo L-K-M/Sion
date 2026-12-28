@@ -425,6 +425,34 @@ final class SVGExporterTests: XCTestCase {
     XCTAssertTrue(groupMarkup.contains(#"d="M20 40L220 40""#))
   }
 
+  func testViewportIncludesMultilineTextOutsideItsFrame() throws {
+    let frame = SionRect(x: 0, y: 0, width: 100, height: 30)
+    var text = SceneElement.text(frame: frame, text: "")
+    var style = TextStyle.shapeLabelDefault
+    style.horizontalAlignment = .leading
+    style.verticalAlignment = .top
+    style.insets = TextInsets(all: 0)
+    style.font.size = 20
+    text.content = .text(TextContent(string: "A\nB\nC\nD\nE", style: style))
+
+    // The fifth baseline lies four line heights (4 × 24) below the first.
+    let svg = try export([text])
+    let bounds = try viewBox(of: svg)
+    XCTAssertGreaterThanOrEqual(bounds.maxY, 116 + SceneRenderGeometry.exportPadding)
+    let background = try openingTag(startingWith: "<rect id=\"canvas-background\"", in: svg)
+    XCTAssertEqual(numberAttribute("height", in: background.text), bounds.height)
+
+    text.geometry.rotationRadians = .pi / 2
+    let rotated = try viewBox(of: export([text]))
+    // Rotation about (50, 15) takes y = 116 to x = -51.
+    XCTAssertLessThanOrEqual(rotated.minX, -51 - SceneRenderGeometry.exportPadding)
+
+    var scene = SionScene(elements: [text])
+    scene.canvas.extent = .fixed(SionSize(width: 100, height: 30))
+    let fixed = try SVGExporter.export(document: SionDocument(scene: scene), assets: [:])
+    XCTAssertEqual(try viewBox(of: fixed), frame)
+  }
+
   func testShadowFilterContainsLongShapeLabel() throws {
     let id = try XCTUnwrap(ElementID("00000000-0000-0000-0000-000000000006"))
     let label = String(repeating: "W", count: 20)
@@ -449,6 +477,9 @@ final class SVGExporterTests: XCTestCase {
     let svg = try export([shape])
     let filter = try openingTag(startingWith: "<filter id=\"shadow-\(id)\"", in: svg)
     let minimumTextWidth = Double(label.count) * 20
+    let viewport = try viewBox(of: svg)
+    XCTAssertLessThanOrEqual(viewport.minX, 110 - minimumTextWidth / 2)
+    XCTAssertGreaterThanOrEqual(viewport.maxX, 110 + minimumTextWidth / 2)
     let filterX = try XCTUnwrap(numberAttribute("x", in: filter.text))
     let filterWidth = try XCTUnwrap(numberAttribute("width", in: filter.text))
 
@@ -485,6 +516,9 @@ final class SVGExporterTests: XCTestCase {
     let svg = try export([connector])
     let filter = try openingTag(startingWith: "<filter id=\"shadow-\(id)\"", in: svg)
     let minimumTextWidth = Double(label.count) * 20
+    let viewport = try viewBox(of: svg)
+    XCTAssertLessThanOrEqual(viewport.minX, 110 - minimumTextWidth / 2)
+    XCTAssertGreaterThanOrEqual(viewport.maxX, 110 + minimumTextWidth / 2)
     let filterX = try XCTUnwrap(numberAttribute("x", in: filter.text))
     let filterWidth = try XCTUnwrap(numberAttribute("width", in: filter.text))
 
@@ -559,6 +593,14 @@ final class SVGExporterTests: XCTestCase {
 
     XCTAssertEqual(numberAttribute("x", in: tag), -4)
     XCTAssertEqual(numberAttribute("y", in: tag), -3)
+  }
+
+  private func viewBox(of svg: String) throws -> SionRect {
+    let tag = try openingTag(startingWith: "<svg ", in: svg)
+    let value = try XCTUnwrap(stringAttribute("viewBox", in: tag.text))
+    let parts = value.split(separator: " ").compactMap { Double($0) }
+    let numbers = try XCTUnwrap(parts.count == 4 ? parts : nil)
+    return SionRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
   }
 
   private func export(_ elements: [SceneElement]) throws -> String {

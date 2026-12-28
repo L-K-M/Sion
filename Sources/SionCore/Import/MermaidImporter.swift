@@ -222,9 +222,25 @@ public enum MermaidImporter {
     return nil
   }
 
+  // The exporter quotes labels and encodes embedded double quotes as
+  // entities. Only an arrow outside a label connects two nodes.
+  private static func firstArrow(in line: String) -> (String, Range<String.Index>)? {
+    var quoted = false
+    for index in line.indices {
+      let character = line[index]
+      if character == "\"" { quoted.toggle() }
+      guard !quoted else { continue }
+      for arrow in MermaidSyntax.arrows where arrow.first == character {
+        if line[index...].hasPrefix(arrow) {
+          return (arrow, index..<line.index(index, offsetBy: arrow.count))
+        }
+      }
+    }
+    return nil
+  }
+
   private static func parseLink(_ line: String) -> ParsedLink? {
-    guard let arrow = MermaidSyntax.arrows.first(where: line.contains),
-      let range = line.range(of: arrow),
+    guard let (arrow, range) = firstArrow(in: line),
       let source = parseLinkSource(String(line[..<range.lowerBound]))
     else {
       return nil

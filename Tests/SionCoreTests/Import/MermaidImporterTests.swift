@@ -398,6 +398,34 @@ final class MermaidImporterTests: XCTestCase {
       elements.compactMap(\.content.connector).first?.label?.string, "| one | two & three")
   }
 
+  func testArrowsInQuotedLabelsDoNotChangeTheLink() throws {
+    let source = """
+      flowchart LR
+        A["Before --> after"] -->|"a -.-> b"| B
+        B -->|"--> in a label"| C
+      """
+    let report = MermaidImporter.importReport(from: source, centeredAt: .zero)
+    XCTAssertTrue(report.omissions.isEmpty)
+    let links = report.elements.compactMap(\.content.connector)
+    XCTAssertEqual(links.compactMap { $0.label?.string }, ["a -.-> b", "--> in a label"])
+    let node = try XCTUnwrap(report.elements.first)
+    guard case .shape(let shape) = node.content else {
+      return XCTFail("Expected a source node")
+    }
+    XCTAssertEqual(shape.label?.string, "Before --> after")
+  }
+
+  func testExportedArrowTextSurvivesReimportInTheLinkLabel() throws {
+    let source = "flowchart LR\n  A -->|\"left -.-> right\"| B"
+    let report = MermaidImporter.importReport(from: source, centeredAt: .zero)
+    XCTAssertTrue(report.omissions.isEmpty)
+    let export = MermaidExporter.export(
+      document: SionDocument(scene: SionScene(elements: report.elements)))
+    let imported = MermaidImporter.elements(from: export.source, centeredAt: .zero)
+    let link = try XCTUnwrap(imported.compactMap(\.content.connector).first)
+    XCTAssertEqual(link.label?.string, "left -.-> right")
+  }
+
   func testGeneratedMermaidCanBeImportedAgain() throws {
     let first = SceneElement.shape(
       frame: SionRect(x: 0, y: 0, width: 160, height: 80),

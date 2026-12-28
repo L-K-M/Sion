@@ -67,12 +67,20 @@ extension SceneCommand {
         element.geometry.frame = frame
       }
       let offset = frame.origin - previousFrame.origin
-      adjustAttachedConnectors(
-        to: [elementID],
-        by: offset,
-        excluding: [],
-        in: &scene
-      )
+      var resized = element
+      resized.geometry.frame = frame
+      // The opposite edge can stay fixed while the origin moves. Follow
+      // named magnets in canvas coordinates, including the shape's rotation.
+      lazy var oldMagnets = element.resolvedMagnets
+      lazy var newMagnets = resized.resolvedMagnets
+      adjustAttachedConnectors(to: [elementID], excluding: [], in: &scene) { endpoint in
+        guard frame.size != previousFrame.size,
+          case .element(_, .magnet(let id), _) = endpoint,
+          let old = oldMagnets.first(where: { $0.magnet.id == id }),
+          let new = newMagnets.first(where: { $0.magnet.id == id })
+        else { return offset }
+        return new.endpoint.point - old.endpoint.point
+      }
 
       if element.content.connector == nil, frame != previousFrame {
         invalidateResolvedConnectorRoutes(in: &scene)
@@ -282,12 +290,9 @@ extension SceneCommand {
       }
     }
 
-    adjustAttachedConnectors(
-      to: translatedIDs,
-      by: offset,
-      excluding: translatedIDs,
-      in: &scene
-    )
+    adjustAttachedConnectors(to: translatedIDs, excluding: translatedIDs, in: &scene) { _ in
+      offset
+    }
 
     let movesObstacle =
       offset != .zero
@@ -545,9 +550,9 @@ extension SceneCommand {
 
   private func adjustAttachedConnectors(
     to movedElementIDs: Set<ElementID>,
-    by offset: SionVector,
     excluding excludedConnectorIDs: Set<ElementID>,
-    in scene: inout SionScene
+    in scene: inout SionScene,
+    movement: (ConnectionEndpoint) -> SionVector
   ) {
     for index in scene.elements.indices {
       guard !excludedConnectorIDs.contains(scene.elements[index].id),
@@ -562,19 +567,14 @@ extension SceneCommand {
         continue
       }
 
-      connector.source = translatedAttachedEndpoint(
-        connector.source,
-        by: sourceMoved ? offset : .zero
-      )
-      connector.target = translatedAttachedEndpoint(
-        connector.target,
-        by: targetMoved ? offset : .zero
-      )
+      let sourceOffset = sourceMoved ? movement(connector.source) : SionVector.zero
+      let targetOffset = targetMoved ? movement(connector.target) : SionVector.zero
+      connector.source = translatedAttachedEndpoint(connector.source, by: sourceOffset)
+      connector.target = translatedAttachedEndpoint(connector.target, by: targetOffset)
       connector.manualRoute = adjustedManualRoute(
         connector.manualRoute,
-        sourceMovement: sourceMoved ? .moved : .stationary,
-        targetMovement: targetMoved ? .moved : .stationary,
-        offset: offset
+        sourceOffset: sourceOffset,
+        targetOffset: targetOffset
       )
       connector.resolvedRoute = nil
       scene.elements[index].content = .connector(connector)
@@ -634,42 +634,32 @@ extension SceneCommand {
 
   private func adjustedManualRoute(
     _ route: ManualConnectorRoute?,
-    sourceMovement: EndpointMovement,
-    targetMovement: EndpointMovement,
-    offset: SionVector
+    sourceOffset: SionVector,
+    targetOffset: SionVector
   ) -> ManualConnectorRoute? {
-    guard let route, offset != .zero else {
-      return route
+    guard let route else { return nil }
+    if sourceOffset == targetOffset {
+      return sourceOffset == .zero ? route : translated(route, by: sourceOffset)
     }
 
-    let sourceMoved = sourceMovement == .moved
-    let targetMoved = targetMovement == .moved
-
-    if sourceMoved && targetMoved {
-      return translated(route, by: offset)
-    }
-
+    let sharedOffset =
+      (sourceOffset + targetOffset) * ConnectorEditingDefaults.singleEndpointControlMovement
     switch route {
     case .orthogonal(var waypoints):
-      if sourceMoved, !waypoints.isEmpty {
-        waypoints[waypoints.startIndex] = translated(waypoints[waypoints.startIndex], by: offset)
-      }
-      if targetMoved, !waypoints.isEmpty {
-        let lastIndex = waypoints.index(before: waypoints.endIndex)
-        waypoints[lastIndex] = translated(waypoints[lastIndex], by: offset)
+      if waypoints.count == 1, sourceOffset != .zero, targetOffset != .zero {
+        waypoints[0] = translated(waypoints[0], by: sharedOffset)
+      } else if !waypoints.isEmpty {
+        waypoints[0] = translated(waypoints[0], by: sourceOffset)
+        let last = waypoints.count - 1
+        waypoints[last] = translated(waypoints[last], by: targetOffset)
       }
       return .orthogonal(waypoints: waypoints)
     case .curved(let controlPoint):
-      let fraction = ConnectorEditingDefaults.singleEndpointControlMovement
-      return .curved(controlPoint: translated(controlPoint, by: offset * fraction))
+      return .curved(controlPoint: translated(controlPoint, by: sharedOffset))
     case .bezier(let sourceControl, let targetControl):
       return .bezier(
-        sourceControl: sourceMoved
-          ? translated(sourceControl, by: offset)
-          : sourceControl,
-        targetControl: targetMoved
-          ? translated(targetControl, by: offset)
-          : targetControl
+        sourceControl: translated(sourceControl, by: sourceOffset),
+        targetControl: translated(targetControl, by: targetOffset)
       )
     }
   }
@@ -710,9 +700,4 @@ public enum SceneEditingError: Error, Equatable, Sendable {
 
 private enum ConnectorEditingDefaults {
   static let singleEndpointControlMovement = 0.5
-}
-
-private enum EndpointMovement {
-  case stationary
-  case moved
 }

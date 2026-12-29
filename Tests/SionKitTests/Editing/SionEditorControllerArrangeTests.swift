@@ -162,6 +162,31 @@ final class SionEditorControllerArrangeTests: XCTestCase {
     XCTAssertEqual(controller.document, arranged)
   }
 
+  func testDistributingOtherShapesKeepsAnEarlierDistribution() throws {
+    let widths = [10.0, 100, 30]
+    let shapes = (0..<6).map { index in
+      shape(
+        id: "00000000-0000-0000-0000-00000000000\(index + 1)", x: 0, y: Double(index) * 100,
+        width: widths[index % 3])
+    }
+    let controller = try makeController(elements: shapes)
+    let groups = [Set(shapes[..<3].map(\.id)), Set(shapes[3...].map(\.id))]
+    for group in groups {
+      controller.select(group)
+      try controller.distributeSelection(.horizontal)
+    }
+    let arranged = controller.document
+
+    controller.select(groups[0])
+    try controller.distributeSelection(.horizontal)
+    XCTAssertEqual(controller.document, arranged)
+
+    // Shapes from both groups were never distributed together.
+    controller.selectAll()
+    try controller.distributeSelection(.horizontal)
+    XCTAssertNotEqual(controller.document, arranged)
+  }
+
   func testDistributeAgainAfterMovingOneShape() throws {
     let shapes = [
       shape(id: "00000000-0000-0000-0000-000000000001", x: 0, y: 0, width: 10),

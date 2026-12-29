@@ -181,8 +181,9 @@
     private var pendingTextEdit: PendingTextEdit?
     private var lastDuplicate: DuplicateState?
     private var pendingDuplicateMove: SionVector?
-    /// Where the last distribution along each axis left its shapes.
-    private var distributedSpans: [SceneDistributionAxis: [ElementID: ClosedRange<Double>]] = [:]
+    /// The arrangements that distributing along each axis has produced.
+    private var distributedSpans: [SceneDistributionAxis: Set<[ElementID: ClosedRange<Double>]>] =
+      [:]
     private var renderContext: SceneRenderContext
     private let imageCache: NSCache<NSString, NSImage>
 
@@ -390,7 +391,8 @@
       guard targets.count > 2 else { return }
       // Equal gaps between overlapping shapes can change their order. Sorting
       // that result again would move them again, a little wider every time.
-      guard distributedSpans[axis] != spans(of: targets, along: axis) else { return }
+      let isDistributed = distributedSpans[axis]?.contains(spans(of: targets, along: axis)) == true
+      guard !isDistributed else { return }
 
       endAnchorEditing()
       let offsets = SceneArrangement.distributedOffsets(
@@ -401,7 +403,7 @@
         SceneCommand.translate(elementIDs: [element.id], by: offset)
       }
       try perform(name: "Distribute", commands: commands)
-      distributedSpans[axis] = spans(of: arrangeableSelection(), along: axis)
+      distributedSpans[axis, default: []].insert(spans(of: arrangeableSelection(), along: axis))
     }
 
     private func spans(

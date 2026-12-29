@@ -181,6 +181,8 @@
     private var pendingTextEdit: PendingTextEdit?
     private var lastDuplicate: DuplicateState?
     private var pendingDuplicateMove: SionVector?
+    /// Where the last distribution along each axis left its shapes.
+    private var distributedSpans: [SceneDistributionAxis: [ElementID: ClosedRange<Double>]] = [:]
     private var renderContext: SceneRenderContext
     private let imageCache: NSCache<NSString, NSImage>
 
@@ -386,6 +388,9 @@
     func distributeSelection(_ axis: SceneDistributionAxis) throws {
       let targets = arrangeableSelection()
       guard targets.count > 2 else { return }
+      // Equal gaps between overlapping shapes can change their order. Sorting
+      // that result again would move them again, a little wider every time.
+      guard distributedSpans[axis] != spans(of: targets, along: axis) else { return }
 
       endAnchorEditing()
       let offsets = SceneArrangement.distributedOffsets(
@@ -396,6 +401,21 @@
         SceneCommand.translate(elementIDs: [element.id], by: offset)
       }
       try perform(name: "Distribute", commands: commands)
+      distributedSpans[axis] = spans(of: arrangeableSelection(), along: axis)
+    }
+
+    private func spans(
+      of elements: [SceneElement],
+      along axis: SceneDistributionAxis
+    ) -> [ElementID: ClosedRange<Double>] {
+      let spans = elements.map { element in
+        let bounds = SceneRenderGeometry.paintedBounds(of: element)
+        return (
+          element.id,
+          axis == .horizontal ? bounds.minX...bounds.maxX : bounds.minY...bounds.maxY
+        )
+      }
+      return Dictionary(uniqueKeysWithValues: spans)
     }
 
     /// Reorders eligible elements as one block in retained scene order.

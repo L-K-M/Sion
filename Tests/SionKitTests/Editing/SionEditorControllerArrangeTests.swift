@@ -123,6 +123,65 @@ final class SionEditorControllerArrangeTests: XCTestCase {
     XCTAssertFalse(undoManager.canUndo)
   }
 
+  func testRepeatedDistributionLeavesOverlappingShapesInPlace() throws {
+    let shapes = [
+      shape(id: "00000000-0000-0000-0000-000000000001", x: 0, y: 0, width: 10),
+      shape(id: "00000000-0000-0000-0000-000000000002", x: 0, y: 20, width: 100),
+      shape(id: "00000000-0000-0000-0000-000000000003", x: 0, y: 100, width: 30),
+    ]
+    let undoManager = UndoManager()
+    undoManager.groupsByEvent = false
+    var changes = 0
+    let controller = try makeController(
+      elements: shapes,
+      undoManager: undoManager,
+      didChange: { _ in changes += 1 }
+    )
+    let original = controller.document
+    controller.selectAll()
+
+    func distribute() throws {
+      undoManager.beginUndoGrouping()
+      defer { undoManager.endUndoGrouping() }
+      try controller.distributeSelection(.horizontal)
+    }
+
+    try distribute()
+    // Equal overlap puts the wide shape to the left of the first one.
+    let positions = shapes.compactMap { controller.frame(of: $0.id)?.minX }
+    XCTAssertEqual(positions, [0, -10, 70])
+    let arranged = controller.document
+    try distribute()
+    XCTAssertEqual(changes, 1)
+    XCTAssertEqual(controller.document, arranged)
+
+    // After an undo the shapes have moved, so distributing works again.
+    while undoManager.canUndo { undoManager.undo() }
+    XCTAssertEqual(controller.document, original)
+    try distribute()
+    XCTAssertEqual(controller.document, arranged)
+  }
+
+  func testDistributeAgainAfterMovingOneShape() throws {
+    let shapes = [
+      shape(id: "00000000-0000-0000-0000-000000000001", x: 0, y: 0, width: 10),
+      shape(id: "00000000-0000-0000-0000-000000000002", x: 0, y: 20, width: 100),
+      shape(id: "00000000-0000-0000-0000-000000000003", x: 0, y: 100, width: 30),
+    ]
+    let controller = try makeController(elements: shapes)
+    controller.selectAll()
+    try controller.distributeSelection(.horizontal)
+    try controller.distributeSelection(.vertical)
+    XCTAssertEqual(controller.frame(of: shapes[1].id)?.minY, 50)
+
+    controller.select(shapes[2].id)
+    try controller.nudgeSelection(by: SionVector(dx: 100, dy: 0))
+    controller.selectAll()
+    try controller.distributeSelection(.horizontal)
+    // New span -10...200, widths 100, 10 and 30, gaps of 35.
+    XCTAssertEqual(controller.frame(of: shapes[0].id)?.minX, 125)
+  }
+
   func testBringForwardMovesSelectionAboveNextElement() throws {
     let first = shape(id: "00000000-0000-0000-0000-000000000001", x: 0, y: 0)
     let second = shape(id: "00000000-0000-0000-0000-000000000002", x: 200, y: 0)
